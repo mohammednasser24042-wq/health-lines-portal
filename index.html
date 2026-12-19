@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إدارة خطوط واشتراكات التأمين الصحي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #0055FE;
+      --primary-soft: #3D8BFF;
+      --bg: #F0F5FA;
+      --card: #FFFFFF;
+      --text: #0F172A;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --ok: #16A34A;
+      --warn: #D97706;
+      --bad: #DC2626;
+    }
+    [data-theme="dark"] {
+      --bg: #0B1120;
+      --card: #111827;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --border: #1F2937;
+    }
+    * { box-sizing: border-box; font-family: 'Readex Pro', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 18px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, select, input, textarea {
+      font-family: inherit; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); padding: 10px 12px; font-size: 14px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.primary:hover { background: var(--primary-soft); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; margin-bottom: 14px; display: none;
+    }
+    .card.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: right; }
+    th { background: rgba(0,85,254,.08); }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .paid { background: #DCFCE7; color: #166534; }
+    .unpaid { background: #FEE2E2; color: #991B1B; }
+    .partial { background: #FEF3C7; color: #92400E; }
+    #toast {
+      position: fixed; bottom: 18px; left: 18px; background: #0F172A; color: #fff;
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; display: none; z-index: 99;
+    }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>نظام متابعة خطوط واشتراكات التأمين الصحي</h1>
+      <div class="hint" id="connStatus">غير متصل — أدخل بيانات Supabase من تبويب الإعدادات</div>
+    </div>
+    <div class="actions">
+      <button onclick="toggleTheme()">تبديل المظهر</button>
+      <button onclick="openTab('settings')">الإعدادات</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="openTab('search')">بحث ومتابعة</button>
+    <button class="tab" onclick="openTab('payroll')">استيراد شيت البيرول (CSV)</button>
+    <button class="tab" onclick="openTab('cash')">سداد نقدي / إضافة خط</button>
+    <button class="tab" onclick="openTab('plans')">الأنظمة والأسعار</button>
+  </div>
+
+  <!-- البحث -->
+  <section id="search" class="card active">
+    <div class="grid">
+      <input id="qInput" placeholder="ابحث بالرقم القومي أو رقم التليفون أو الاسم" />
+      <button class="primary" onclick="runSearch()">بحث</button>
+    </div>
+    <div id="searchResults"></div>
+  </section>
+
+  <!-- استيراد البيرول -->
+  <section id="payroll" class="card">
+    <h3>استيراد خصومات المرتب (CSV)</h3>
+    <p class="hint">الأعمدة المطلوبة في ملف CSV: <code>national_id,phone_number,billing_year,billing_month,amount_paid</code></p>
+    <div class="grid">
+      <input type="file" id="csvFile" accept=".csv,text/csv" />
+      <button class="primary" onclick="importPayrollCSV()">تنفيذ الاستيراد</button>
+    </div>
+    <pre id="importLog" class="hint" style="white-space:pre-wrap;"></pre>
+  </section>
+
+  <!-- سداد نقدي وإضافة خط -->
+  <section id="cash" class="card">
+    <h3>إضافة موظف وخط</h3>
+    <div class="grid">
+      <input id="empName" placeholder="اسم الموظف" />
+      <input id="empNid" placeholder="الرقم القومي" />
+      <input id="empWork" placeholder="مكان العمل / العيادة" />
+      <input id="linePhone" placeholder="رقم التليفون" />
+      <select id="planSelect"></select>
+      <button class="primary" onclick="addEmployeeAndLine()">حفظ الموظف والخط</button>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0" />
+    <h3>تسجيل سداد نقدي شهري</h3>
+    <div class="grid">
+      <input id="cashPhone" placeholder="رقم التليفون" />
+      <input id="cashYear" type="number" value="2026" />
+      <input id="cashMonth" type="number" min="1" max="12" value="12" />
+      <input id="cashAmount" type="number" step="0.01" placeholder="المبلغ المدفوع" />
+      <button class="primary" onclick="recordCashPayment()">تسجيل السداد النقدي</button>
+    </div>
+  </section>
+
+  <!-- الأنظمة والأسعار -->
+  <section id="plans" class="card">
+    <h3>إضافة نظام / باقة جديدة</h3>
+    <div class="grid">
+      <input id="planName" placeholder="اسم النظام (مثلاً: باقة دقائق 60)" />
+      <input id="planCarrier" placeholder="الشبكة (اتصالات / فودافون / أورنج / وي)" />
+      <input id="planPrice" type="number" step="0.01" placeholder="السعر الشهري" />
+      <button class="primary" onclick="addPlan()">إضافة النظام</button>
+    </div>
+    <div id="plansTable"></div>
+  </section>
+
+  <!-- الإعدادات -->
+  <section id="settings" class="card">
+    <h3>ربط Supabase</h3>
+    <div class="grid">
+      <input id="sbUrl" placeholder="Project URL (https://...supabase.co)" />
+      <input id="sbKey" placeholder="Publishable / anon key" />
+      <button class="primary" onclick="saveConfig()">حفظ والاتصال</button>
+    </div>
+    <div class="hint">يتم حفظ البيانات محلياً في متصفحك (localStorage).</div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  let sb = null;
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(window._t);
+    window._t = setTimeout(() => el.style.display = 'none', 3200);
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+  }
+
+  function openTab(id) {
+    document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    const btn = [...document.querySelectorAll('.tab')].find(b => b.getAttribute('onclick')?.includes(`'${id}'`));
+    if (btn) btn.classList.add('active');
+    if (id === 'plans' || id === 'cash') loadPlans();
+  }
+
+  function saveConfig() {
+    const url = document.getElementById('sbUrl').value.trim();
+    const key = document.getElementById('sbKey').value.trim();
+    if (!url || !key) return toast('أدخل الرابط والمفتاح أولاً');
+    localStorage.setItem('sb_url', url);
+    localStorage.setItem('sb_key', key);
+    initClient();
+    toast('تم حفظ الربط');
+  }
+
+  function initClient() {
+    const url = localStorage.getItem('sb_url') || 'https://aswdnvbncyrrxvaskmqk.supabase.co';
+    const key = localStorage.getItem('sb_key') || '';
+    document.getElementById('sbUrl').value = url;
+    document.getElementById('sbKey').value = key;
+    if (!key) {
+      document.getElementById('connStatus').textContent = 'أدخل مفتاح anon / publishable من الإعدادات';
+      return;
+    }
+    sb = window.supabase.createClient(url, key);
+    document.getElementById('connStatus').textContent = 'متصل بـ ' + url;
+    loadPlans();
+  }
+
+  async function loadPlans() {
+    if (!sb) return;
+    const { data, error } = await sb.from('plans').select('*').order('plan_name');
+    if (error) return toast(error.message);
+
+    const sel = document.getElementById('planSelect');
+    sel.innerHTML = data.map(p => `<option value="${p.id}" data-price="${p.monthly_price}">${p.plan_name} (${p.monthly_price} ج)</option>`).join('');
+
+    document.getElementById('plansTable').innerHTML = `
+      <table>
+        <thead><tr><th>النظام</th><th>الشبكة</th><th>السعر الشهري</th><th>تعديل السعر</th></tr></thead>
+        <tbody>${data.map(p => `
+          <tr>
+            <td>${p.plan_name}</td>
+            <td>${p.carrier || '-'}</td>
+            <td><input id="price_${p.id}" type="number" step="0.01" value="${p.monthly_price}" style="width:100px" /></td>
+            <td><button onclick="updatePlanPrice('${p.id}')">حفظ</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  async function addPlan() {
+    if (!sb) return toast('اتصل بـ Supabase أولاً');
+    const plan_name = document.getElementById('planName').value.trim();
+    const carrier = document.getElementById('planCarrier').value.trim() || null;
+    const monthly_price = parseFloat(document.getElementById('planPrice').value);
+    if (!plan_name || isNaN(monthly_price)) return toast('أكمل بيانات الباقة');
+    const { error } = await sb.from('plans').insert({ plan_name, carrier, monthly_price });
+    if (error) return toast(error.message);
+    toast('تمت إضافة النظام');
+    loadPlans();
+  }
+
+  async function updatePlanPrice(id) {
+    const monthly_price = parseFloat(document.getElementById('price_' + id).value);
+    const { error } = await sb.from('plans').update({ monthly_price }).eq('id', id);
+    if (error) return toast(error.message);
+    toast('تم تحديث السعر');
+  }
+
+  async function addEmployeeAndLine() {
+    if (!sb) return toast('اتصل بـ Supabase أولاً');
+    const full_name = document.getElementById('empName').value.trim();
+    const national_id = document.getElementById('empNid').value.trim();
+    const workplace = document.getElementById('empWork').value.trim();
+    const phone_number = document.getElementById('linePhone').value.trim();
+    const plan_id = document.getElementById('planSelect').value;
+    if (!full_name || !national_id || !workplace || !phone_number || !plan_id) return toast('أكمل جميع الحقول');
+
+    const { data: emp, error: e1 } = await sb
+      .from('employees')
+      .upsert({ full_name, national_id, workplace }, { onConflict: 'national_id' })
+      .select().single();
+    if (e1) return toast(e1.message);
+
+    const { error: e2 } = await sb
+      .from('lines')
+      .upsert({ employee_id: emp.id, plan_id, phone_number, is_active: true }, { onConflict: 'phone_number' });
+    if (e2) return toast(e2.message);
+    toast('تم حفظ الموظف والخط');
+  }
+
+  async function recordCashPayment() {
+    if (!sb) return toast('اتصل بـ Supabase أولاً');
+    const phone = document.getElementById('cashPhone').value.trim();
+    const billing_year = parseInt(document.getElementById('cashYear').value, 10);
+    const billing_month = parseInt(document.getElementById('cashMonth').value, 10);
+    const amount_paid = parseFloat(document.getElementById('cashAmount').value);
+
+    const { data: line, error: lErr } = await sb
+      .from('lines')
+      .select('id, custom_monthly_price, plans(monthly_price)')
+      .eq('phone_number', phone).single();
+    if (lErr || !line) return toast('الخط غير موجود');
+
+    const amount_due = line.custom_monthly_price ?? line.plans?.monthly_price ?? amount_paid;
+    const payment_status = amount_paid >= amount_due ? 'paid' : (amount_paid > 0 ? 'partial' : 'unpaid');
+
+    const { error } = await sb.from('payments').upsert({
+      line_id: line.id, billing_year, billing_month,
+      amount_due, amount_paid, payment_method: 'cash', payment_status,
+      paid_at: new Date().toISOString()
+    }, { onConflict: 'line_id,billing_year,billing_month' });
+    if (error) return toast(error.message);
+    toast('تم تسجيل السداد النقدي');
+  }
+
+  async function runSearch() {
+    if (!sb) return toast('اتصل بـ Supabase أولاً');
+    const q = document.getElementById('qInput').value.trim();
+    if (!q) return;
+
+    const { data: lines, error } = await sb
+      .from('lines')
+      .select(`
+        id, phone_number, custom_monthly_price,
+        employees!inner(full_name, national_id, workplace),
+        plans(plan_name, carrier, monthly_price),
+        payments(billing_year, billing_month, amount_due, amount_paid, payment_method, payment_status)
+      `)
+      .or(`phone_number.ilike.%${q}%,employees.national_id.ilike.%${q}%,employees.full_name.ilike.%${q}%`);
+
+    if (error) return toast(error.message);
+    const box = document.getElementById('searchResults');
+    if (!lines.length) { box.innerHTML = '<p class="hint">لا توجد نتائج</p>'; return; }
+
+    box.innerHTML = lines.map(l => {
+      const price = l.custom_monthly_price ?? l.plans?.monthly_price ?? 0;
+      const pays = (l.payments || []).sort((a,b) => (b.billing_year - a.billing_year) || (b.billing_month - a.billing_month));
+      return `
+        <div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:10px">
+          <strong>${l.employees.full_name}</strong> — رقم قومي: ${l.employees.national_id} — ${l.employees.workplace}<br/>
+          الخط: <b>${l.phone_number}</b> | النظام: ${l.plans?.plan_name || '-'} (${price} ج)
+          <table>
+            <thead><tr><th>الشهر/السنة</th><th>المستحق</th><th>المدفوع</th><th>الطريقة</th><th>الحالة</th></tr></thead>
+            <tbody>${pays.map(p => `
+              <tr>
+                <td>${p.billing_month}/${p.billing_year}</td>
+                <td>${p.amount_due}</td>
+                <td>${p.amount_paid}</td>
+                <td>${p.payment_method === 'payroll' ? 'خصم مرتب' : 'نقدي'}</td>
+                <td><span class="badge ${p.payment_status}">${p.payment_status}</span></td>
+              </tr>`).join('') || '<tr><td colspan="5">لا توجد حركات مسجلة</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+    }).join('');
+  }
+
+  async function importPayrollCSV() {
+    if (!sb) return toast('اتصل بـ Supabase أولاً');
+    const file = document.getElementById('csvFile').files[0];
+    if (!file) return toast('اختر ملف CSV أولاً');
+    const text = await file.text();
+    const rows = text.split(/\r?\n/).map(r => r.trim()).filter(Boolean);
+    const log = document.getElementById('importLog');
+    log.textContent = '';
+
+    let ok = 0, fail = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const [national_id, phone_number, y, m, paid] = rows[i].split(',').map(s => s?.trim());
+      const billing_year = parseInt(y, 10), billing_month = parseInt(m, 10), amount_paid = parseFloat(paid);
+
+      const { data: line } = await sb
+        .from('lines')
+        .select('id, custom_monthly_price, plans(monthly_price), employees!inner(national_id)')
+        .eq('phone_number', phone_number)
+        .eq('employees.national_id', national_id)
+        .maybeSingle();
+
+      if (!line) { fail++; log.textContent += `سطر ${i+1}: لم يطابق خط/رقم قومي (${phone_number})\n`; continue; }
+
+      const amount_due = line.custom_monthly_price ?? line.plans?.monthly_price ?? amount_paid;
+      const payment_status = amount_paid >= amount_due ? 'paid' : (amount_paid > 0 ? 'partial' : 'unpaid');
+
+      const { error } = await sb.from('payments').upsert({
+        line_id: line.id, billing_year, billing_month,
+        amount_due, amount_paid, payment_method: 'payroll', payment_status,
+        paid_at: new Date().toISOString()
+      }, { onConflict: 'line_id,billing_year,billing_month' });
+
+      if (error) { fail++; log.textContent += `سطر ${i+1}: ${error.message}\n`; }
+      else ok++;
+    }
+    log.textContent += `\nاكتمل: نجح ${ok} | فشل ${fail}`;
+  }
+
+  initClient();
+</script>
+</body>
+</html>
