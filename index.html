@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>نظام إدارة خطوط التأمين الصحي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* متغيرات الألوان والمظهر (الوضع الفاتح والداكن) */
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --radius: 14px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #1e293b;
+      --surface-2: #0f172a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; font-family: 'Cairo', system-ui, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 16px; }
+
+    /* شاشة تسجيل الدخول */
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 24px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .auth-card h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+    .auth-card p { color: var(--muted); font-size: 0.9rem; margin: 0 0 24px; }
+    .brand-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 1.6rem; font-weight: 800; box-shadow: 0 8px 18px rgba(37,99,235,.25);
+    }
+
+    /* الشريط العلوي */
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .topbar-title { display: flex; align-items: center; gap: 10px; }
+    .topbar-title h2 { margin: 0; font-size: 1.1rem; }
+    .topbar-title span { font-size: 0.8rem; color: var(--muted); display: block; }
+    .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* كروت الإحصائيات */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .stat-card .label { color: var(--muted); font-size: 0.85rem; }
+    .stat-card .val { font-size: 1.5rem; font-weight: 800; margin-top: 2px; color: var(--primary); }
+
+    /* التبويبات */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: .15s;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* البطاقات والنماذج */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card h3 { margin: 0 0 14px; font-size: 1.05rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; text-align: right; }
+    .field label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--primary); }
+
+    .btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: .15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; }
+    .btn-block { width: 100%; }
+
+    /* الجداول */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      white-space: nowrap;
+    }
+    th { background: var(--surface-2); color: var(--muted); font-weight: 700; }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge-ok { background: rgba(22,163,74,.14); color: var(--success); }
+    .badge-no { background: rgba(220,38,38,.14); color: var(--danger); }
+
+    .hint {
+      background: var(--surface-2);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    code { direction: ltr; display: inline-block; background: var(--border); padding: 1px 6px; border-radius: 6px; font-size: 0.8rem; color: var(--text); }
+
+    /* إشعارات Toast ونافذة تأكيد مخصصة */
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,.3);
+      display: none;
+      z-index: 9999;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 10000;
+    }
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: var(--shadow);
+      text-align: right;
+    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة تسجيل الدخول -->
+  <div id="authScreen" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-icon">ت</div>
+      <h1>نظام خطوط التأمين الصحي</h1>
+      <p>سجّل الدخول بحساب المسؤول للوصول إلى قاعدة البيانات</p>
+      <form id="loginForm">
+        <div class="field">
+          <label>البريد الإلكتروني</label>
+          <input type="email" id="loginEmail" required placeholder="admin@example.com" dir="ltr">
+        </div>
+        <div class="field">
+          <label>كلمة المرور</label>
+          <input type="password" id="loginPassword" required placeholder="••••••••" dir="ltr">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:8px;">دخول آمن</button>
+      </form>
+      <div id="authErrorBox" class="hint hidden" style="margin-top:12px;border-color:#dc2626;color:#dc2626;text-align:right;word-break:break-word;"></div>
+      <div style="margin-top:16px;">
+        <button class="btn btn-outline btn-sm" type="button" onclick="toggleConfigModal()">إعدادات الاتصال بـ Supabase</button>
+      </div>
+      <div id="authConfigBox" class="hidden" style="margin-top:14px; text-align:right;">
+        <div class="field">
+          <label>Project URL</label>
+          <input id="cfgUrl" dir="ltr">
+        </div>
+        <div class="field">
+          <label>Publishable / anon key</label>
+          <input id="cfgKey" dir="ltr">
+        </div>
+        <button class="btn btn-success btn-sm btn-block" type="button" onclick="saveConfig()">حفظ الاتصال</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- التطبيق الرئيسي -->
+  <div id="appScreen" class="container hidden">
+    <header class="topbar">
+      <div class="topbar-title">
+        <div class="brand-icon" style="width:40px;height:40px;font-size:1.2rem;border-radius:12px;">ت</div>
+        <div>
+          <h2>إدارة خطوط واشتراكات التأمين الصحي</h2>
+          <span id="userEmailLabel"></span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-outline btn-sm" type="button" onclick="toggleTheme()">تبديل المظهر</button>
+        <button class="btn btn-danger btn-sm" type="button" onclick="logout()">تسجيل خروج</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="stat-card"><div class="label">الموظفين</div><div class="val" id="stEmployees">0</div></div>
+      <div class="stat-card"><div class="label">الخطوط المسجلة</div><div class="val" id="stLines">0</div></div>
+      <div class="stat-card"><div class="label">الأنظمة والباقات</div><div class="val" id="stPlans">0</div></div>
+      <div class="stat-card"><div class="label">إجمالي المدفوعات</div><div class="val" id="stPayments">0 ج.م</div></div>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab-btn active" type="button" data-tab="search" onclick="switchTab('search')">بحث ومتابعة</button>
+      <button class="tab-btn" type="button" data-tab="add" onclick="switchTab('add')">إضافة موظف / سداد</button>
+      <button class="tab-btn" type="button" data-tab="import" onclick="switchTab('import')">استيراد Excel / CSV</button>
+      <button class="tab-btn" type="button" data-tab="plans" onclick="switchTab('plans')">الأنظمة والأسعار</button>
+    </nav>
+
+    <!-- تبويب البحث -->
+    <div id="tab-search" class="tab-pane">
+      <div class="card">
+        <h3>بحث سريع بالاسم أو الرقم القومي أو رقم الخط</h3>
+        <div class="grid">
+          <div class="field"><input id="searchQuery" placeholder="ابحث هنا..." oninput="renderSearch()"></div>
+          <div class="field" style="flex-direction:row;gap:8px;align-items:center;">
+            <button class="btn btn-primary" type="button" onclick="loadAllData()">تحديث البيانات</button>
+            <button class="btn btn-outline" type="button" onclick="exportCSV()">تصدير CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:12px;">
+          <table>
+            <thead>
+              <tr>
+                <th>الموظف</th>
+                <th>الرقم القومي</th>
+                <th>جهة العمل</th>
+                <th>رقم الخط</th>
+                <th>الباقة</th>
+                <th>السعر</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody id="searchBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- تبويب إضافة موظف وسداد -->
+    <div id="tab-add" class="tab-pane hidden">
+      <div class="grid">
+        <div class="card">
+          <h3>تسجيل موظف وخط جديد</h3>
+          <form onsubmit="addEmployeeAndLine(event)">
+            <div class="field"><label>اسم الموظف</label><input id="empName" required></div>
+            <div class="field"><label>الرقم القومي</label><input id="empNid" required dir="ltr"></div>
+            <div class="field"><label>جهة العمل</label><input id="empWork"></div>
+            <div class="field"><label>رقم الخط</label><input id="linePhone" required dir="ltr"></div>
+            <div class="field"><label>الباقة</label><select id="linePlan" required></select></div>
+            <button class="btn btn-primary btn-block" type="submit">حفظ الموظف والخط</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>تسجيل سداد نقدي</h3>
+          <form onsubmit="addPayment(event)">
+            <div class="field"><label>رقم الخط</label><input id="payPhone" required dir="ltr" placeholder="010..."></div>
+            <div class="grid">
+              <div class="field"><label>السنة</label><input id="payYear" type="number" required value="2026"></div>
+              <div class="field"><label>الشهر</label><input id="payMonth" type="number" min="1" max="12" required value="12"></div>
+            </div>
+            <div class="field"><label>المبلغ المدفوع (ج.م)</label><input id="payAmount" type="number" step="0.01" required></div>
+            <button class="btn btn-success btn-block" type="submit">تسجيل الدفعة</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- تبويب استيراد CSV -->
+    <div id="tab-import" class="tab-pane hidden">
+      <div class="grid">
+        <div class="card">
+          <h3>1. استيراد الموظفين والخطوط دفعة واحدة (CSV)</h3>
+          <div class="hint">
+            حوّل ملف الإكسل إلى <b>CSV UTF-8</b> بالأعمدة التالية:<br>
+            <code>full_name,national_id,workplace,phone_number,plan_name</code><br>
+            النظام هيربط الموظف بالباقة تلقائياً باسم الباقة المسجل في تبويب «الأنظمة والأسعار».
+          </div>
+          <input type="file" id="empCsvFile" accept=".csv" style="margin-bottom:10px;">
+          <button class="btn btn-primary btn-block" type="button" onclick="importEmployeesCSV()">استيراد الموظفين والخطوط</button>
+        </div>
+
+        <div class="card">
+          <h3>2. استيراد شيت البيرول الشهري (CSV)</h3>
+          <div class="hint">
+            الأعمدة المطلوبة:<br>
+            <code>national_id,phone_number,billing_year,billing_month,amount_paid</code>
+          </div>
+          <input type="file" id="payrollCsvFile" accept=".csv" style="margin-bottom:10px;">
+          <button class="btn btn-success btn-block" type="button" onclick="importPayrollCSV()">استيراد المدفوعات</button>
+        </div>
+      </div>
+      <div class="card hidden" id="importLogCard">
+        <h3>نتيجة الاستيراد</h3>
+        <div id="importLog" style="font-size:0.9rem;white-space:pre-line;"></div>
+      </div>
+    </div>
+
+    <!-- تبويب الأنظمة والأسعار -->
+    <div id="tab-plans" class="tab-pane hidden">
+      <div class="card">
+        <h3>إضافة نظام / باقة جديدة</h3>
+        <form onsubmit="addPlan(event)" class="grid" style="align-items:end;">
+          <div class="field"><label>اسم الباقة</label><input id="planName" required placeholder="مثال: الدقائق"></div>
+          <div class="field"><label>الشركة</label><input id="planCarrier" placeholder="مثال: فودافون"></div>
+          <div class="field"><label>السعر الشهري</label><input id="planPrice" type="number" step="0.01" required placeholder="65"></div>
+          <div class="field"><button class="btn btn-primary" type="submit">إضافة الباقة</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h3>الباقات المسجلة</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الباقة</th><th>الشركة</th><th>السعر</th><th>إجراء</th></tr></thead>
+            <tbody id="plansBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تأكيد مخصصة بدلاً من confirm() -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 style="margin:0 0 8px;">تأكيد الإجراء</h3>
+      <p id="confirmMessage" style="margin:0;color:var(--muted);font-size:0.95rem;"></p>
+      <div class="modal-actions">
+        <button id="confirmCancelBtn" class="btn btn-outline btn-sm" type="button">إلغاء</button>
+        <button id="confirmOkBtn" class="btn btn-danger btn-sm" type="button">تأكيد الحذف</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+  const DEFAULT_URL = 'https://aswdnvbncyrrxvaskmqk.supabase.co';
+  let sb = null;
+  let state = { plans: [], employees: [], lines: [], payments: [] };
+
+  // عرض إشعار مؤقت أسفل الشاشة
+  function showToast(msg, isErr = false) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.background = isErr ? '#dc2626' : '#0f172a';
+    t.style.display = 'block';
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+  }
+
+  // نافذة تأكيد مخصصة تعتمد على Promise
+  function askConfirm(message) {
+    return new Promise((resolve) => {
+      const modal = document.getElementById('confirmModal');
+      const msgEl = document.getElementById('confirmMessage');
+      const okBtn = document.getElementById('confirmOkBtn');
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+
+      msgEl.textContent = message;
+      modal.classList.remove('hidden');
+
+      function cleanup(result) {
+        modal.classList.add('hidden');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        resolve(result);
+      }
+      function onOk() { cleanup(true); }
+      function onCancel() { cleanup(false); }
+
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+    });
+  }
+
+  // إظهار وإخفاء رسائل خطأ تسجيل الدخول
+  function showAuthError(msg) {
+    const box = document.getElementById('authErrorBox');
+    if (!box) return;
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
+  function clearAuthError() {
+    const box = document.getElementById('authErrorBox');
+    if (!box) return;
+    box.textContent = '';
+    box.classList.add('hidden');
+  }
+
+  // تبديل المظهر وحفظه محلياً
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (_) {}
+  }
+  try {
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  } catch (_) {}
+
+  function toggleConfigModal() {
+    document.getElementById('authConfigBox').classList.toggle('hidden');
+  }
+
+  // تهيئة عميل Supabase والتحقق من المفتاح العام
+  function initSupabase() {
+    let url = DEFAULT_URL;
+    let key = '';
+    try {
+      url = (localStorage.getItem('sb_url') || DEFAULT_URL).trim();
+      key = (localStorage.getItem('sb_key') || '').trim();
+    } catch (_) {}
+
+    document.getElementById('cfgUrl').value = url;
+    document.getElementById('cfgKey').value = key;
+
+    if (!window.supabase || !window.supabase.createClient) {
+      sb = null;
+      showAuthError('تعذر تحميل مكتبة Supabase من المتصفح. تحقق من الإنترنت أو جرّب متصفحاً آخر.');
+      return;
+    }
+
+    if (!url || !key) {
+      sb = null;
+      document.getElementById('authConfigBox').classList.remove('hidden');
+      showAuthError('مفتاح Publishable / anon key غير محفوظ. افتح الإعدادات والصقه ثم اضغط حفظ الاتصال.');
+      return;
+    }
+
+    try {
+      sb = window.supabase.createClient(url, key);
+      clearAuthError();
+    } catch (err) {
+      sb = null;
+      showAuthError('خطأ في تهيئة Supabase: ' + (err?.message || err));
+    }
+  }
+
+  function saveConfig() {
+    const url = document.getElementById('cfgUrl').value.trim();
+    const key = document.getElementById('cfgKey').value.trim();
+    if (!url || !key) {
+      return showAuthError('أدخل Project URL ومفتاح Publishable / anon key معاً.');
+    }
+    if (key.startsWith('sb_secret_') || key.includes('service_role')) {
+      return showAuthError('لا تستخدم المفتاح السري (Secret / service_role) في المتصفح. استخدم Publishable key.');
+    }
+    try {
+      localStorage.setItem('sb_url', url);
+      localStorage.setItem('sb_key', key);
+    } catch (_) {}
+    initSupabase();
+    if (sb) {
+      showToast('تم حفظ إعدادات الاتصال');
+      document.getElementById('authConfigBox').classList.add('hidden');
+    }
+  }
+
+  // فحص الجلسة الحالية عند فتح الصفحة
+  async function checkSession() {
+    initSupabase();
+    if (!sb) return;
+    try {
+      const { data: { session }, error } = await sb.auth.getSession();
+      if (error) {
+        showAuthError('تعذر فحص الجلسة: ' + error.message);
+        return;
+      }
+      if (session) {
+        await showApp(session.user);
+      }
+    } catch (err) {
+      showAuthError('خطأ أثناء التحقق من الجلسة: ' + (err?.message || String(err)));
+    }
+  }
+
+  // معالجة تسجيل الدخول مع عرض تفاصيل الخطأ الحقيقية
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearAuthError();
+
+    if (!sb) initSupabase();
+    if (!sb) {
+      return showAuthError('الاتصال بـ Supabase غير جاهز. تأكد من حفظ المفتاح في إعدادات الاتصال.');
+    }
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+
+    if (!email || !password) {
+      return showAuthError('أدخل البريد الإلكتروني وكلمة المرور.');
+    }
+
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'جاري التحقق...';
+
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        const details = [
+          error.message,
+          error.status ? `رمز الحالة: ${error.status}` : '',
+          error.code ? `الكود: ${error.code}` : ''
+        ].filter(Boolean).join(' | ');
+        showAuthError('فشل تسجيل الدخول: ' + details);
+        showToast('فشل تسجيل الدخول', true);
+        return;
+      }
+      if (!data?.session) {
+        showAuthError('تم التحقق لكن لم تُنشأ جلسة دخول. راجع إعدادات Authentication في Supabase.');
+        return;
+      }
+      await showApp(data.user);
+    } catch (err) {
+      showAuthError('خطأ غير متوقع أثناء الاتصال: ' + (err?.message || String(err)));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+    }
+  });
+
+  async function logout() {
+    try {
+      if (sb) await sb.auth.signOut();
+    } finally {
+      location.reload();
+    }
+  }
+
+  async function showApp(user) {
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('appScreen').classList.remove('hidden');
+    document.getElementById('userEmailLabel').textContent = 'مسجل باسم: ' + (user?.email || '');
+    await loadAllData();
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.remove('hidden');
+    document.querySelector(`.tab-btn[data-tab="${name}"]`).classList.add('active');
+  }
+
+  // تحميل البيانات والإحصائيات من الجداول الأربعة
+  async function loadAllData() {
+    if (!sb) return;
+    try {
+      const [p, e, l, pay] = await Promise.all([
+        sb.from('plans').select('*'),
+        sb.from('employees').select('*'),
+        sb.from('lines').select('*'),
+        sb.from('payments').select('*')
+      ]);
+      if (p.error) throw p.error;
+      if (e.error) throw e.error;
+      if (l.error) throw l.error;
+      if (pay.error) throw pay.error;
+
+      // تطبيع أسماء حقول الباقات لدعم أي تسمية موجودة في قاعدة البيانات
+      state.plans = (p.data || []).map(item => ({
+        ...item,
+        name: item.name ?? item.plan_name ?? item.title ?? 'بدون اسم',
+        monthly_price: item.monthly_price ?? item.price ?? item.amount ?? 0
+      }));
+      state.plans.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+
+      state.employees = e.data || [];
+      state.lines = l.data || [];
+      state.payments = pay.data || [];
+
+      document.getElementById('stEmployees').textContent = state.employees.length;
+      document.getElementById('stLines').textContent = state.lines.length;
+      document.getElementById('stPlans').textContent = state.plans.length;
+      const totalPay = state.payments.reduce((acc, x) => acc + Number(x.amount_paid || 0), 0);
+      document.getElementById('stPayments').textContent = totalPay.toLocaleString('en-US') + ' ج.م';
+
+      renderPlans();
+      renderSearch();
+    } catch (err) {
+      showToast('خطأ في تحميل البيانات: ' + (err?.message || err), true);
+    }
+  }
+
+  function renderPlans() {
+    const tb = document.getElementById('plansBody');
+    const sel = document.getElementById('linePlan');
+    tb.innerHTML = state.plans.map(p => `
+      <tr>
+        <td><b>${escapeHtml(p.name)}</b></td>
+        <td>${escapeHtml(p.carrier || '-')}</td>
+        <td>${escapeHtml(String(p.monthly_price ?? p.price ?? 0))} ج.م</td>
+        <td><button class="btn btn-danger btn-sm" type="button" onclick="deletePlan('${escapeHtml(String(p.id))}')">حذف</button></td>
+      </tr>
+    `).join('');
+    sel.innerHTML = state.plans.map(p => `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.name)} (${escapeHtml(String(p.monthly_price ?? p.price ?? 0))} ج.م)</option>`).join('');
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function addPlan(e) {
+    e.preventDefault();
+    const name = document.getElementById('planName').value.trim();
+    const carrier = document.getElementById('planCarrier').value.trim();
+    const price = Number(document.getElementById('planPrice').value);
+    const { error } = await sb.from('plans').insert([{ name, carrier, monthly_price: price }]);
+    if (error) return showToast(error.message, true);
+    e.target.reset();
+    showToast('تمت إضافة الباقة بنجاح');
+    await loadAllData();
+  }
+
+  async function deletePlan(id) {
+    const ok = await askConfirm('هل أنت متأكد من حذف هذه الباقة؟');
+    if (!ok) return;
+    const { error } = await sb.from('plans').delete().eq('id', id);
+    if (error) return showToast(error.message, true);
+    showToast('تم الحذف');
+    await loadAllData();
+  }
+
+  function renderSearch() {
+    const q = document.getElementById('searchQuery').value.trim().toLowerCase();
+    const empMap = Object.fromEntries(state.employees.map(e => [e.id, e]));
+    const planMap = Object.fromEntries(state.plans.map(p => [p.id, p]));
+    const rows = state.lines.map(l => {
+      const emp = empMap[l.employee_id] || {};
+      const plan = planMap[l.plan_id] || {};
+      return { emp, plan, line: l };
+    }).filter(r => {
+      if (!q) return true;
+      return (r.emp.full_name || '').toLowerCase().includes(q)
+        || (r.emp.national_id || '').includes(q)
+        || (r.line.phone_number || '').includes(q);
+    });
+
+    document.getElementById('searchBody').innerHTML = rows.slice(0, 200).map(r => `
+      <tr>
+        <td><b>${escapeHtml(r.emp.full_name || '-')}</b></td>
+        <td dir="ltr">${escapeHtml(r.emp.national_id || '-')}</td>
+        <td>${escapeHtml(r.emp.workplace || '-')}</td>
+        <td dir="ltr">${escapeHtml(r.line.phone_number)}</td>
+        <td>${escapeHtml(r.plan.name || '-')}</td>
+        <td>${escapeHtml(String(r.plan.monthly_price ?? r.plan.price ?? 0))} ج.م</td>
+        <td><span class="badge ${r.line.is_active !== false ? 'badge-ok' : 'badge-no'}">${r.line.is_active !== false ? 'نشط' : 'موقوف'}</span></td>
+      </tr>
+    `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد نتائج</td></tr>';
+  }
+
+  async function addEmployeeAndLine(e) {
+    e.preventDefault();
+    const full_name = document.getElementById('empName').value.trim();
+    const national_id = document.getElementById('empNid').value.trim();
+    const workplace = document.getElementById('empWork').value.trim();
+    const phone_number = document.getElementById('linePhone').value.trim();
+    const plan_id = document.getElementById('linePlan').value;
+
+    const { data: emp, error: e1 } = await sb.from('employees')
+      .upsert({ full_name, national_id, workplace }, { onConflict: 'national_id' })
+      .select().single();
+    if (e1) return showToast(e1.message, true);
+
+    const { error: e2 } = await sb.from('lines').insert([{ employee_id: emp.id, plan_id, phone_number, is_active: true }]);
+    if (e2) return showToast(e2.message, true);
+
+    e.target.reset();
+    showToast('تم حفظ الموظف والخط بنجاح');
+    await loadAllData();
+  }
+
+  async function addPayment(e) {
+    e.preventDefault();
+    const phone = document.getElementById('payPhone').value.trim();
+    const line = state.lines.find(l => l.phone_number === phone);
+    if (!line) return showToast('رقم الخط غير مسجل في النظام', true);
+    const billing_year = Number(document.getElementById('payYear').value);
+    const billing_month = Number(document.getElementById('payMonth').value);
+    const amount_paid = Number(document.getElementById('payAmount').value);
+
+    const { error } = await sb.from('payments').insert([{ line_id: line.id, billing_year, billing_month, amount_paid }]);
+    if (error) return showToast(error.message, true);
+    e.target.reset();
+    showToast('تم تسجيل السداد');
+    await loadAllData();
+  }
+
+  function parseCSV(text) {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(',').map(h => h.trim());
+    return lines.slice(1).map(row => {
+      const cols = row.split(',').map(c => c.trim());
+      const obj = {};
+      headers.forEach((h, i) => obj[h] = cols[i] ?? '');
+      return obj;
+    });
+  }
+
+  async function importEmployeesCSV() {
+    const file = document.getElementById('empCsvFile').files[0];
+    if (!file) return showToast('اختر ملف CSV أولاً', true);
+    const rows = parseCSV(await file.text());
+    let ok = 0, fail = 0;
+    const planByName = Object.fromEntries(state.plans.map(p => [p.name.trim(), p.id]));
+
+    for (const r of rows) {
+      if (!r.national_id || !r.phone_number) { fail++; continue; }
+      const { data: emp, error: e1 } = await sb.from('employees')
+        .upsert({ full_name: r.full_name || 'بدون اسم', national_id: r.national_id, workplace: r.workplace || '' }, { onConflict: 'national_id' })
+        .select().single();
+      if (e1) { fail++; continue; }
+      const plan_id = planByName[(r.plan_name || '').trim()] || state.plans[0]?.id;
+      const { error: e2 } = await sb.from('lines').upsert({ employee_id: emp.id, plan_id, phone_number: r.phone_number, is_active: true }, { onConflict: 'phone_number' });
+      if (e2) fail++; else ok++;
+    }
+    const log = document.getElementById('importLogCard');
+    log.classList.remove('hidden');
+    document.getElementById('importLog').textContent = `تم استيراد: ${ok} خط بنجاح\nفشل / تخطي: ${fail}`;
+    showToast('انتهى استيراد الموظفين');
+    await loadAllData();
+  }
+
+  async function importPayrollCSV() {
+    const file = document.getElementById('payrollCsvFile').files[0];
+    if (!file) return showToast('اختر ملف CSV أولاً', true);
+    const rows = parseCSV(await file.text());
+    const lineByPhone = Object.fromEntries(state.lines.map(l => [l.phone_number, l.id]));
+    let ok = 0, fail = 0;
+
+    for (const r of rows) {
+      const line_id = lineByPhone[r.phone_number];
+      if (!line_id) { fail++; continue; }
+      const { error } = await sb.from('payments').insert([{
+        line_id,
+        billing_year: Number(r.billing_year),
+        billing_month: Number(r.billing_month),
+        amount_paid: Number(r.amount_paid)
+      }]);
+      if (error) fail++; else ok++;
+    }
+    const log = document.getElementById('importLogCard');
+    log.classList.remove('hidden');
+    document.getElementById('importLog').textContent = `تم استيراد المدفوعات: ${ok}\nأرقام غير مسجلة / فشل: ${fail}`;
+    showToast('انتهى استيراد البيرول');
+    await loadAllData();
+  }
+
+  function exportCSV() {
+    const empMap = Object.fromEntries(state.employees.map(e => [e.id, e]));
+    const planMap = Object.fromEntries(state.plans.map(p => [p.id, p]));
+    let csv = '\uFEFFfull_name,national_id,workplace,phone_number,plan_name,price\n';
+    state.lines.forEach(l => {
+      const e = empMap[l.employee_id] || {};
+      const p = planMap[l.plan_id] || {};
+      csv += `${e.full_name || ''},${e.national_id || ''},${e.workplace || ''},${l.phone_number},${p.name || ''},${p.monthly_price ?? p.price ?? 0}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'health_lines_export.csv';
+    a.click();
+  }
+
+  checkSession();
+</script>
+</body>
+</html>
